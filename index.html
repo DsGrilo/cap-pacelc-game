@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CAP e PACELC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning, a game: clear working parts, a little play
+   IDEA a network operations board: three datacenters wired by cables you can cut
+   PICTURE the live board, requests flying into each region, replication packets on the cables
+   COLOUR stone ground, white panels, black ink; teal = answered, amber = stale, brick = refused/cut
+   TYPE Schibsted Grotesk 800 for titles and figures, 400/600 for text
+   LAYOUT board left with the control panel beside it; under 900px board then panel; missions and theory below */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#221f1c);--board:light-dark(#f4f2ee,#1c1917);--ink:light-dark(#151312,#efebe6);--muted:light-dark(#5d5853,#a59f98);--line:light-dark(#cfcac3,#3a3632);--brick:light-dark(#c8371e,#ef6a4f);--ok:light-dark(#0d7680,#3fb6bf);--warn:light-dark(#b87500,#f0b43c)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,4vw,44px);text-wrap:balance}
+h2{font-size:clamp(26px,3vw,34px);margin-bottom:14px;text-wrap:balance}
+h3{font-size:19px;margin-bottom:6px}
+.head{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between;margin-bottom:16px}
+.head p{margin:0;max-width:58ch;color:var(--muted)}
+.game{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:16px;align-items:stretch}
+.fig{position:relative;min-height:460px;background:var(--board);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation}
+.legend{position:absolute;left:12px;bottom:10px;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted);pointer-events:none}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.legend i.sq{border-radius:2px}
+.side{display:flex;flex-direction:column;gap:12px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.say{font-size:15px;min-height:4.8em}
+.say b{font-weight:700}
+.lbl{font-size:13px;color:var(--muted);margin:0 0 6px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:12px}
+.seg button{font-family:inherit;font-weight:600;font-size:15px;line-height:1.2;min-height:44px;border:0;background:transparent;color:var(--ink);cursor:pointer;padding:6px 8px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+button:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.cls{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.cls strong{font-size:28px;font-weight:800;letter-spacing:-.02em}
+.cls span{font-size:14px;color:var(--muted)}
+.score{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.score div{border-top:1px solid var(--line);padding-top:6px}
+.score b{display:block;font-size:26px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.score small{font-size:13px;color:var(--muted)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.btn{font-family:inherit;font-weight:600;font-size:14px;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--ink)}
+.btn.cut{border-color:var(--brick);color:var(--brick)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.main{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.mis{display:none}
+.mis.on{display:block;border-color:var(--ink)}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;width:0;background:var(--ink)}
+.verdict{font-weight:700}
+.verdict.win{color:var(--ok)}
+.verdict.lose{color:var(--brick)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.card p{margin:0;font-size:15px}
+.card .goal{font-size:14px;color:var(--muted)}
+.card .btn{align-self:start;margin-top:auto}
+.card.done{border-color:var(--ok)}
+.card.done h3::after{content:" · concluída";color:var(--ok);font-size:14px;font-weight:600}
+.theory{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.theory p{margin:0 0 10px;max-width:62ch}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;background:var(--panel);border-radius:10px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--muted);font-weight:600}
+td b{white-space:nowrap}
+.note{font-size:13px;color:var(--muted);margin-top:8px}
+@media(max-width:900px){.game{grid-template-columns:minmax(0,1fr)}.fig{min-height:380px}.theory{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.fig{min-height:340px}.say{min-height:0}th,td{padding:7px 6px;font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<section class="band">
+<div class="wrap">
+<div class="head">
+<h1>CAP e PACELC na prática</h1>
+<p>Três regiões replicam o mesmo estoque de ingressos. Clique num cabo para cortá-lo e escolha o que o banco sacrifica: na partição e no dia a dia.</p>
+</div>
+<div class="game">
+<div class="fig" id="fig"><canvas id="cv" aria-label="Mapa das três regiões e seus cabos de rede; clique num cabo para cortar ou religar"></canvas>
+<div class="legend"><span><i style="background:var(--ok)"></i>respondida</span><span><i style="background:var(--warn)"></i>leitura velha</span><span><i style="background:var(--brick)"></i>recusada</span><span><i class="sq" style="background:var(--ink)"></i>escrita</span><span><i style="background:var(--ink)"></i>leitura</span></div>
+</div>
+<div class="side">
+<div class="box mis" id="mis"><p class="lbl">Missão em andamento</p><h3 id="misT"></h3><p class="note" id="misG" style="margin:0"></p><div class="bar"><i id="misBar"></i></div><p class="verdict" id="misV" style="margin:0"></p><div class="row" style="margin-top:8px"><button class="btn main" id="misR" hidden>Tentar de novo</button><button class="btn" id="misX">Sair da missão</button></div></div>
+<div class="box say" id="say" aria-live="polite"></div>
+<div class="box">
+<p class="lbl">Se houver <b>P</b>artição, priorize</p>
+<div class="seg" id="segP"><button data-v="C">Consistência</button><button data-v="A">Disponibilidade</button></div>
+<p class="lbl"><b>E</b>nquanto a rede está normal, priorize</p>
+<div class="seg" id="segE"><button data-v="L">Latência</button><button data-v="C">Consistência</button></div>
+<div class="cls"><strong id="cls">PA/EL</strong><span id="like"></span></div>
+</div>
+<div class="box">
+<div class="score">
+<div><b id="sA">100%</b><small>disponibilidade</small></div>
+<div><b id="sS">0%</b><small>leituras desatualizadas</small></div>
+<div><b id="sL">5 ms</b><small>latência média</small></div>
+<div><b id="sC">0</b><small>escritas em conflito</small></div>
+</div>
+</div>
+<div class="box">
+<p class="lbl">Cabos (ou clique no mapa)</p>
+<div class="row" id="links"></div>
+<div class="row" style="margin-top:8px"><button class="btn" id="pause">Pausar</button><button class="btn" id="reset">Zerar placar</button></div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>Missões</h2>
+<div class="cards" id="cards"></div>
+<p class="note">Cada missão dura cerca de 25 segundos. O tempo do jogo corre 10 vezes mais devagar que o real para os pacotes ficarem visíveis.</p>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap theory">
+<div>
+<h2>O que você acabou de sentir</h2>
+<p><b>CAP</b> (Eric Brewer, 2000): quando a rede se parte (P), cada lado só tem duas saídas. Responder com o que tem, arriscando dados divergentes (A), ou recusar até ter quórum, garantindo que toda leitura veja a última escrita (C). Não existe a terceira opção.</p>
+<p><b>PACELC</b> (Daniel Abadi, 2010): partições são raras; o custo de verdade aparece todo dia. Se há Partição, escolha A ou C; senão (Else), escolha Latência ou Consistência. Esperar a confirmação de outra região custa o tempo de ida e volta do cabo; responder sozinho é rápido, mas outra região pode ler um valor antigo por alguns milissegundos.</p>
+<p><b>Um cabo cortado não é partição.</b> Enquanto existe rota alternativa, o tráfego desvia e só a latência sobe. Partição é quando um grupo de nós não alcança o outro de jeito nenhum.</p>
+<p><b>Quórum.</b> Com 3 réplicas, maioria é 2. Quem está sozinho não tem maioria: no modo C, recusa. Quem está com outra região continua servindo.</p>
+</div>
+<div>
+<h3>Onde os bancos conhecidos se encaixam</h3>
+<div class="scroll"><table>
+<thead><tr><th>Sistema</th><th>Classe</th><th>Na prática</th></tr></thead>
+<tbody>
+<tr><td>Dynamo, Cassandra, Riak</td><td><b>PA/EL</b></td><td>Responde localmente, reconcilia depois</td></tr>
+<tr><td>MongoDB</td><td><b>PA/EC</b></td><td>Primário único no dia a dia; na partição pode servir dados que serão revertidos</td></tr>
+<tr><td>PNUTS (Yahoo)</td><td><b>PC/EL</b></td><td>Master por registro; leituras de réplica podem ser antigas</td></tr>
+<tr><td>Spanner, HBase, BigTable, VoltDB</td><td><b>PC/EC</b></td><td>Sempre consistente, paga em latência e em indisponibilidade da minoria</td></tr>
+</tbody></table></div>
+<p class="note">Classificações segundo Abadi (2012); muitos bancos mudam de classe por configuração, como Cassandra com nível de consistência QUORUM.</p>
+<h3 style="margin-top:18px">Como o jogo simula</h3>
+<p class="note" style="font-size:15px">Latências de ida e volta aproximadas: São Paulo–Virgínia 120 ms, Virgínia–Frankfurt 90 ms, São Paulo–Frankfurt 200 ms. Uma operação local leva 5 ms. Em modo C, cada leitura e escrita espera a região alcançável mais próxima (quórum de 2 de 3). Em modo A/L, a região responde sozinha e replica em segundo plano. Uma leitura é desatualizada quando já existe uma escrita confirmada que ainda não chegou ali.</p>
+</div>
+</div>
+</section>
+
+<script>
+{
+const I=Infinity,SPEED=0.1,RATE=0.035,STOCK=20000;
+const R=[{n:'São Paulo',s:'SP',x:.2,y:.7},{n:'Virgínia',s:'VA',x:.32,y:.24},{n:'Frankfurt',s:'FRA',x:.76,y:.42}];
+const L=[{a:0,b:1,ms:60,cut:false},{a:1,b:2,ms:45,cut:false},{a:0,b:2,ms:100,cut:false}];
+const LIKE={'PA/EL':'como Cassandra, Dynamo, Riak','PA/EC':'como MongoDB','PC/EL':'como PNUTS','PC/EC':'como Spanner, HBase'};
+const MS=[
+{t:'Saldo bancário',s:'São Paulo fica isolada por alguns segundos. Saldo de conta nunca pode ser lido velho nem divergir entre regiões.',g:'0 leituras desatualizadas e 0 conflitos',ev:[{at:700,cut:[0,2]},{at:1900,cut:[]}],ok:m=>m.stale===0&&m.conf===0,tip:'Leituras velhas também nascem fora da partição: com E=Latência a réplica chega depois da leitura. Banco quer PC/EC.'},
+{t:'Carrinho de compras',s:'A mesma queda. Aqui um cliente que não consegue adicionar item é venda perdida; um carrinho duplicado se resolve com merge.',g:'100% de disponibilidade',ok:m=>m.rej===0,ev:[{at:700,cut:[0,2]},{at:1900,cut:[]}],tip:'Durante a partição, São Paulo sozinha não tem quórum. Só respondendo com o que tem (A) ela continua vendendo.'},
+{t:'Contador de curtidas',s:'Rede saudável. Ninguém nota uma curtida que aparece 100 ms depois; todo mundo nota um app lento.',g:'Latência média de até 10 ms',ok:m=>m.ok>0&&m.lat/m.ok<=10,ev:[],tip:'Sem partição, quem decide é o E do PACELC. Esperar outra região custa no mínimo 90 ms.'},
+{t:'Placar de leilão',s:'Rede saudável. Um lance antigo na tela faz alguém dar um lance perdedor.',g:'0 leituras desatualizadas',ok:m=>m.stale===0,ev:[],tip:'Com E=Latência, a leitura em Frankfurt pode chegar antes da escrita feita em São Paulo. Pague a latência do quórum.'},
+{t:'Um cabo, não uma partição',s:'O cabo São Paulo–Frankfurt rompe. Você precisa abrir mão de disponibilidade?',g:'100% de disponibilidade e 0 leituras desatualizadas',ok:m=>m.rej===0&&m.stale===0,ev:[{at:400,cut:[2]}],tip:'O tráfego desvia por Virgínia: a rede continua inteira, então vale a escolha do E. Escolha Consistência ali.'},
+{t:'Quero tudo',s:'São Paulo isolada de novo, e o produto quer o sistema sempre no ar e sempre correto.',g:'100% de disponibilidade, 0 desatualizadas e 0 conflitos',ok:m=>m.rej===0&&m.stale===0&&m.conf===0,ev:[{at:700,cut:[0,2]},{at:1900,cut:[]}],tip:'Nenhuma combinação passa. Na partição, ou a minoria recusa (perde A) ou aceita sozinha (perde C). Isso é o teorema CAP.'}
+];
+const S={P:'A',E:'L',t:0,run:true};
+let D,pending=[],evq=[],pk=[],reqs=[],open=[],applied,wid=0,partW={},st,msg=null,M=null,done=new Set(),hover=-1;
+const $=id=>document.getElementById(id);
+const cv=$('cv'),fig=$('fig'),cx=cv.getContext('2d');
+function fresh(){st={n:0,ok:0,rej:0,reads:0,stale:0,lat:0,conf:0};applied=[new Set(),new Set(),new Set()];pending=[];evq=[];pk=[];reqs=[];open=[];partW={};msg=null}
+function whole(){return D[0][1]<I&&D[0][2]<I&&D[1][2]<I}
+function reach(r){return [0,1,2].filter(i=>D[r][i]<I)}
+function link(a,b){return L.find(l=>(l.a===a&&l.b===b)||(l.a===b&&l.b===a))}
+function route(a,b){const l=link(a,b);if(!l.cut&&l.ms<=D[a][b])return[a,b];return[a,3-a-b,b]}
+function ev(t,f){evq.push({t,f})}
+function recompute(){
+  D=[[0,I,I],[I,0,I],[I,I,0]];
+  L.forEach(l=>{if(!l.cut)D[l.a][l.b]=D[l.b][l.a]=l.ms});
+  for(let k=0;k<3;k++)for(let i=0;i<3;i++)for(let j=0;j<3;j++)if(D[i][k]+D[k][j]<D[i][j])D[i][j]=D[i][k]+D[k][j];
+  if(whole()){const v=Object.values(partW);if(v.length>1){const c=v.reduce((a,b)=>a+b)-Math.max(...v);st.conf+=c;msg={t:S.t+500,h:'<b>Rede religada.</b> Os lados trocam o que acumularam: '+c+' escritas aconteceram em paralelo dos dois lados e precisam de merge (ou uma sobrescreve a outra).'}}partW={}}
+  const p=pending;pending=[];p.forEach(x=>send(x.w,x.f,x.to));
+}
+function send(w,f,to){
+  if(D[f][to]===I){pending.push({w,f,to});return}
+  const d=D[f][to];pk.push({p:route(f,to),t0:S.t,t1:S.t+d,k:'r'});
+  ev(S.t+d,()=>{if(D[f][to]<I)applied[to].add(w.id);else pending.push({w,f,to})});
+}
+function stale(r,t,peer){
+  open=open.filter(w=>!(applied[0].has(w.id)&&applied[1].has(w.id)&&applied[2].has(w.id)));
+  return open.some(w=>w.ack<=t&&!applied[r].has(w.id)&&!(peer>=0&&applied[peer].has(w.id)));
+}
+function missing(r){return open.filter(w=>!applied[r].has(w.id)).length}
+function spawn(r){
+  const t=S.t,isW=Math.random()<.35,comp=reach(r),part=!whole();
+  let res='ok',lat=5,peer=-1;
+  st.n++;if(!isW)st.reads++;
+  if(part&&S.P==='C'&&comp.length<2){res='rej';lat=30;st.rej++}
+  else{
+    if(part?S.P==='C':S.E==='C'){
+      peer=comp.filter(i=>i!==r).sort((a,b)=>D[r][a]-D[r][b])[0];const d=D[r][peer];lat=2*d+5;
+      pk.push({p:route(r,peer),t0:t,t1:t+d,k:'q'},{p:route(peer,r),t0:t+d,t1:t+2*d,k:'q'});
+    }
+    if(isW){
+      const w={id:wid++,ack:I},pr=peer;
+      if(pr>=0)ev(t+D[r][pr],()=>applied[pr].add(w.id));
+      ev(t+lat,()=>{applied[r].add(w.id);w.ack=S.t;open.push(w);for(let o=0;o<3;o++)if(o!==r&&o!==pr)send(w,r,o)});
+      if(part){const k=comp.join('');partW[k]=(partW[k]||0)+1}
+    }else if(stale(r,t,peer)){res='stale';st.stale++}
+    st.ok++;st.lat+=lat;
+  }
+  reqs.push({r,w:isW,t0:t,t1:t+lat,res,a:Math.random()*6.283});
+}
+/* ---------- drawing ---------- */
+let W=0,H=0,C={};
+const probe=document.createElement('span');probe.style.display='none';document.body.appendChild(probe);
+function colors(){for(const k of['ink','board','panel','muted','line','brick','ok','warn']){probe.style.color='var(--'+k+')';C[k]=getComputedStyle(probe).color}}
+function size(){const dpr=window.devicePixelRatio||1;W=fig.clientWidth;H=fig.clientHeight;cv.width=W*dpr;cv.height=H*dpr;cx.setTransform(dpr,0,0,dpr,0,0)}
+const ro=new ResizeObserver(size);ro.observe(fig);
+function pos(i){return{x:R[i].x*W,y:R[i].y*(H-70)+10}}
+function rad(){return Math.max(34,Math.min(60,Math.min(W,H)*.11))}
+function status(i){
+  if(whole())return null;const c=reach(i).length;
+  if(S.P==='C')return c<2?['sem quórum · recusando',C.brick]:['maioria · quórum',C.ok];
+  return['isolada · divergindo',C.warn];
+}
+function along(p,f){
+  const seg=[];let tot=0;for(let i=0;i<p.length-1;i++){const d=link(p[i],p[i+1]).ms;seg.push(d);tot+=d}
+  let x=f*tot,i=0;while(i<seg.length-1&&x>seg[i]){x-=seg[i];i++}
+  const a=pos(p[i]),b=pos(p[i+1]),u=Math.min(1,x/seg[i]);return{x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u};
+}
+function pill(txt,x,y,fg,bg){cx.font='600 13px "Schibsted Grotesk",sans-serif';const w=cx.measureText(txt).width+14;x=Math.max(w/2+4,Math.min(W-w/2-4,x));cx.fillStyle=bg;cx.beginPath();cx.roundRect(x-w/2,y-11,w,22,11);cx.fill();cx.fillStyle=fg;cx.textAlign='center';cx.textBaseline='middle';cx.fillText(txt,x,y+1)}
+function draw(){
+  cx.clearRect(0,0,W,H);const rr=rad();
+  cx.fillStyle=C.line;for(let x=12;x<W;x+=24)for(let y=12;y<H;y+=24){cx.fillRect(x,y,1.5,1.5)}
+  L.forEach((l,i)=>{
+    const a=pos(l.a),b=pos(l.b),dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy),ux=dx/len,uy=dy/len,mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+    cx.lineCap='round';
+    if(l.cut){
+      cx.strokeStyle=C.brick;cx.lineWidth=4;cx.setLineDash([8,8]);
+      cx.beginPath();cx.moveTo(a.x+ux*rr,a.y+uy*rr);cx.lineTo(mx-ux*18,my-uy*18);cx.moveTo(mx+ux*18,my+uy*18);cx.lineTo(b.x-ux*rr,b.y-uy*rr);cx.stroke();cx.setLineDash([]);
+      cx.lineWidth=4;cx.beginPath();cx.moveTo(mx-8,my-8);cx.lineTo(mx+8,my+8);cx.moveTo(mx+8,my-8);cx.lineTo(mx-8,my+8);cx.stroke();
+    }else{
+      cx.strokeStyle=C.line;cx.lineWidth=hover===i?14:10;cx.beginPath();cx.moveTo(a.x,a.y);cx.lineTo(b.x,b.y);cx.stroke();
+      cx.strokeStyle=C.ink;cx.lineWidth=2;cx.beginPath();cx.moveTo(a.x,a.y);cx.lineTo(b.x,b.y);cx.stroke();
+    }
+    const ox=-uy*24,oy=ux*24;
+    pill(hover===i?(l.cut?'religar':'cortar cabo'):(2*l.ms)+' ms',mx+ox,my+oy,l.cut?C.panel:C.ink,l.cut?C.brick:C.panel);
+  });
+  pk.forEach(p=>{
+    const f=Math.max(0,Math.min(1,(S.t-p.t0)/(p.t1-p.t0)));if(S.t<p.t0)return;const q=along(p.p,f);
+    cx.beginPath();cx.arc(q.x,q.y,p.k==='r'?5:4,0,7);
+    if(p.k==='r'){cx.fillStyle=C.ink;cx.fill()}else{cx.strokeStyle=C.muted;cx.lineWidth=2;cx.stroke()}
+  });
+  R.forEach((g,i)=>{
+    const{x,y}=pos(i),s=status(i),ring=s?s[1]:C.ink;
+    cx.fillStyle='rgba(0,0,0,.12)';cx.beginPath();cx.ellipse(x+5,y+rr*.92,rr*.9,rr*.22,0,0,7);cx.fill();
+    cx.fillStyle=C.panel;cx.beginPath();cx.arc(x,y,rr,0,7);cx.fill();
+    cx.strokeStyle=ring;cx.lineWidth=s?5:3;cx.stroke();
+    const cw=rr*.5,ch=rr*.36,cy=y-rr*.42;
+    cx.fillStyle=C.line;cx.fillRect(x-cw/2,cy,cw,ch);cx.beginPath();cx.ellipse(x,cy+ch,cw/2,cw*.18,0,0,Math.PI);cx.fill();
+    cx.fillStyle=C.muted;cx.beginPath();cx.ellipse(x,cy,cw/2,cw*.18,0,0,7);cx.fill();
+    cx.textAlign='center';cx.textBaseline='middle';cx.fillStyle=C.ink;
+    cx.font='800 '+Math.round(rr*.36)+'px "Schibsted Grotesk",sans-serif';cx.fillText((STOCK-applied[i].size).toLocaleString('pt-BR'),x,y+rr*.2);
+    cx.font='600 13px "Schibsted Grotesk",sans-serif';cx.fillStyle=C.muted;cx.fillText('ingressos',x,y+rr*.58);
+    cx.font='700 15px "Schibsted Grotesk",sans-serif';cx.fillStyle=C.ink;cx.fillText(g.n,x,y+rr+18);
+    const m=missing(i);
+    if(s)pill(s[0],x,y+rr+42,C.panel,s[1]);
+    else if(m>0)pill('atrasada: '+m+(m>1?' escritas':' escrita'),x,y+rr+42,C.ink,C.line);
+  });
+  reqs.forEach(q=>{
+    const{x,y}=pos(q.r),ca=Math.cos(q.a),sa=Math.sin(q.a);let d,col=C.ink,al=1;
+    if(S.t<q.t1){const f=Math.min(1,(S.t-q.t0)/20);d=rr*2-(rr*2-rr-8)*f}
+    else{const f=(S.t-q.t1)/60;d=rr+8+30*f;al=Math.max(0,1-f);col=q.res==='ok'?C.ok:q.res==='stale'?C.warn:C.brick}
+    cx.globalAlpha=al;cx.fillStyle=col;const px=x+ca*d,py=y+sa*d;
+    if(q.w)cx.fillRect(px-4.5,py-4.5,9,9);else{cx.beginPath();cx.arc(px,py,4.5,0,7);cx.fill()}
+    cx.globalAlpha=1;
+  });
+}
+/* ---------- panel ---------- */
+function names(a){return a.map(i=>R[i].n).join(' e ')}
+function narrate(){
+  if(msg&&S.t<msg.t)return msg.h;
+  const cuts=L.filter(l=>l.cut);
+  if(!whole()){
+    const groups=[];[0,1,2].forEach(i=>{const c=reach(i);if(c[0]===i)groups.push(c)});
+    const iso=groups.filter(g=>g.length<2),maj=groups.find(g=>g.length>=2);
+    if(S.P==='C')return '<b>Partição!</b> '+(iso.length?names(iso.flat())+(iso.length>1?' estão':' está')+' sem quórum (1 de 3) e recusa'+(iso.length>1?'m':'')+' pedidos. ':'')+(maj?names(maj)+' seguem com maioria e respondem consistentes.':'Ninguém tem maioria: o sistema inteiro para.');
+    return '<b>Partição!</b> Todas as regiões seguem respondendo, mas cada lado vende ingressos sem saber do outro. Os estoques divergem até a rede voltar.';
+  }
+  if(cuts.length)return '<b>Cabo cortado, mas não há partição.</b> O tráfego desvia pela região do meio: só a latência sobe. Vale a escolha do E.';
+  if(S.E==='L')return '<b>Rede íntegra, E = Latência.</b> Cada região responde sozinha em 5 ms e replica depois. Uma leitura em outra região pode chegar antes da réplica e ver o estoque antigo.';
+  return '<b>Rede íntegra, E = Consistência.</b> Cada operação espera a região mais próxima confirmar (quórum 2 de 3): 95 ms ou mais, mas nenhuma leitura vê dado velho.';
+}
+function seg(id,key){$(id).querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',S[key]===b.dataset.v);b.onclick=()=>{S[key]=b.dataset.v;panel()}})}
+function panel(){
+  seg('segP','P');seg('segE','E');
+  const c='P'+S.P+'/E'+S.E;$('cls').textContent=c;$('like').textContent=LIKE[c];
+  $('links').innerHTML=L.map((l,i)=>'<button class="btn'+(l.cut?' cut':'')+'" data-i="'+i+'"'+(M?' disabled':'')+'>'+(l.cut?'Religar ':'Cortar ')+R[l.a].s+'–'+R[l.b].s+'</button>').join('');
+  $('links').querySelectorAll('button').forEach(b=>b.onclick=()=>toggle(+b.dataset.i));
+}
+function score(){
+  $('sA').textContent=(st.n?Math.round(1000*(st.n-st.rej)/st.n)/10:100)+'%';
+  $('sS').textContent=(st.reads?Math.round(1000*st.stale/st.reads)/10:0)+'%';
+  $('sL').textContent=(st.ok?Math.round(st.lat/st.ok):0)+' ms';
+  $('sC').textContent=st.conf;
+  $('say').innerHTML=narrate();
+  if(M){const f=Math.min(1,(S.t-M.t0)/M.dur);$('misBar').style.width=(f*100)+'%'}
+}
+function toggle(i){if(M)return;L[i].cut=!L[i].cut;recompute();panel()}
+/* ---------- missions ---------- */
+function cards(){
+  $('cards').innerHTML=MS.map((m,i)=>'<div class="card'+(done.has(i)?' done':'')+'"><h3>'+m.t+'</h3><p>'+m.s+'</p><p class="goal">Meta: '+m.g+'</p><button class="btn main" data-i="'+i+'">Jogar</button></div>').join('');
+  $('cards').querySelectorAll('button').forEach(b=>b.onclick=()=>start(+b.dataset.i));
+}
+function start(i){
+  const m=MS[i];M={i,m,t0:0,dur:2500,step:0,over:false};
+  L.forEach(l=>l.cut=false);S.t=0;fresh();recompute();S.run=true;
+  $('mis').classList.add('on');$('misT').textContent=m.t;$('misG').textContent='Meta: '+m.g+'. Ajuste P e E quando quiser.';$('misV').textContent='';$('misV').className='verdict';$('misR').hidden=true;
+  $('pause').textContent='Pausar';panel();fig.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'center'});
+}
+function tickMission(){
+  if(!M||M.over)return;const e=M.m.ev[M.step];
+  if(e&&S.t-M.t0>=e.at){L.forEach((l,i)=>l.cut=e.cut.includes(i));recompute();panel();M.step++}
+  if(S.t-M.t0>=M.dur&&!evq.some(x=>x.t<=M.t0+M.dur+250)){
+    M.over=true;S.run=false;const win=M.m.ok(st);
+    if(win){done.add(M.i);cards()}
+    $('misV').className='verdict '+(win?'win':'lose');$('misR').hidden=win;
+    $('misV').textContent=(win?'Passou com '+$('cls').textContent+'. ':'Não passou. ')+(win&&M.i!==5?'':M.m.tip);
+    $('pause').textContent='Voltar ao modo livre';
+  }
+}
+$('misR').onclick=()=>{if(M)start(M.i)};
+$('misX').onclick=()=>{M=null;$('mis').classList.remove('on');L.forEach(l=>l.cut=false);fresh();recompute();S.run=true;$('pause').textContent='Pausar';panel()};
+$('pause').onclick=()=>{if(M&&M.over)return $('misX').onclick();S.run=!S.run;$('pause').textContent=S.run?'Pausar':'Continuar'};
+$('reset').onclick=()=>{st={n:0,ok:0,rej:0,reads:0,stale:0,lat:0,conf:0};score()};
+/* ---------- input on canvas ---------- */
+function hit(e){
+  const b=cv.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;
+  let best=-1,bd=22;L.forEach((l,i)=>{const a=pos(l.a),c=pos(l.b),dx=c.x-a.x,dy=c.y-a.y,u=Math.max(.15,Math.min(.85,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy))),d=Math.hypot(a.x+dx*u-x,a.y+dy*u-y);if(d<bd){bd=d;best=i}});return best;
+}
+cv.addEventListener('pointermove',e=>{hover=M?-1:hit(e);cv.style.cursor=hover>=0?'pointer':'default'});
+cv.addEventListener('pointerleave',()=>hover=-1);
+cv.addEventListener('click',e=>{const i=hit(e);if(i>=0)toggle(i)});
+/* ---------- loop ---------- */
+let last=performance.now(),acc=0;
+function frame(now){
+  const dt=Math.min(50,now-last)*SPEED;last=now;
+  if(S.run){
+    S.t+=dt;
+    const due=evq.filter(e=>e.t<=S.t);evq=evq.filter(e=>e.t>S.t);due.sort((a,b)=>a.t-b.t).forEach(e=>e.f());
+    if(!M||S.t-M.t0<M.dur)for(let r=0;r<3;r++)if(Math.random()<RATE*dt)spawn(r);
+    pk=pk.filter(p=>S.t<p.t1);reqs=reqs.filter(q=>S.t<q.t1+60);
+    tickMission();
+  }
+  acc+=dt;if(acc>15){acc=0;score()}
+  draw();requestAnimationFrame(frame);
+}
+function boot(d){
+  if(d&&d.P)S.P=d.P;if(d&&d.E)S.E=d.E;if(d&&d.cut)d.cut.forEach((c,i)=>L[i].cut=!!c);
+  fresh();recompute();colors();size();panel();cards();score();requestAnimationFrame(frame);
+}
+setInterval(colors,800);
+window.claude?.hot?.snapshot?.(()=>({P:S.P,E:S.E,cut:L.map(l=>l.cut)}));
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
